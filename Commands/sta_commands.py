@@ -53,6 +53,8 @@ tlv_sta_config_mapper = {
     QuickTrackRequestTLV.STA_SAE_GROUPS: "sta_sae_groups",
     QuickTrackRequestTLV.MBO_CELL_CAPA: "mbo_cell_capa",
     QuickTrackRequestTLV.SAE_PWE: "sae_pwe",
+    QuickTrackRequestTLV.MLD_FORCE_SINGLE_LINK: "mld_force_single_link",
+    QuickTrackRequestTLV.MLD_CONNECT_BAND_PREF: "mld_connect_band_pref",
 
     QuickTrackRequestTLV.STA_SSID: "sta_ssid",
     QuickTrackRequestTLV.KEY_MGMT: "key_mgmt",
@@ -76,6 +78,10 @@ tlv_sta_config_mapper = {
     QuickTrackRequestTLV.DOMAIN_SUFFIX_MATCH: "domain_suffix_match",
     QuickTrackRequestTLV.PAC_FILE: "pac_file",
     QuickTrackRequestTLV.STA_OWE_GROUP: "sta_owe_group",
+    QuickTrackRequestTLV.GROUP_MGMT: "group_mgmt",
+    QuickTrackRequestTLV.OPENSSL_CIPHERS: "openssl_ciphers",
+    QuickTrackRequestTLV.BEACON_PROT: "beacon_prot",
+    QuickTrackRequestTLV.OCV: "ocv",
 }
 class STA_CONFIGURE(ApiInterface):
     "Configures the STAUT configuration."

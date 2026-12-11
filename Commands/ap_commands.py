@@ -73,12 +73,12 @@ tlv_ap_config_mapper = {
     QuickTrackRequestTLV.WPA_PAIRWISE: "wpa_pairwise",
     QuickTrackRequestTLV.IEEE80211_W: "ieee80211w",
     QuickTrackRequestTLV.IEEE80211_H: "ieee80211h",
-    QuickTrackRequestTLV.VHT_OPER_CHWIDTH: "vht_oper_chwidth",
     QuickTrackRequestTLV.IEEE8021_X: "ieee8021x",
     QuickTrackRequestTLV.EAP_SERVER: "eap_server",
     QuickTrackRequestTLV.AUTH_SERVER_ADDR: "auth_server_addr",
     QuickTrackRequestTLV.AUTH_SERVER_PORT: "auth_server_port",
     QuickTrackRequestTLV.AUTH_SERVER_SHARED_SECRET: "auth_server_shared_secret",
+    QuickTrackRequestTLV.CHANNEL_WIDTH: "channel_width",
     QuickTrackRequestTLV.MBO: "mbo",
     QuickTrackRequestTLV.MBO_CELL_DATA_CONN_PREF: "mbo_cell_data_conn_pref",
     QuickTrackRequestTLV.BSS_TRANSITION: "bss_transition",
@@ -87,7 +87,6 @@ tlv_ap_config_mapper = {
     QuickTrackRequestTLV.RRM_BEACON_REPORT: "rrm_beacon_report",
     QuickTrackRequestTLV.COUNTRY3: "country3",
     QuickTrackRequestTLV.MBO_CELL_CAPA: "mbo_cell_capa",
-    QuickTrackRequestTLV.HE_OPER_CHWIDTH: "he_oper_chwidth",
     QuickTrackRequestTLV.SAE_GROUPS: "sae_groups",
     QuickTrackRequestTLV.IEEE80211_AX: "ieee80211ax",
     QuickTrackRequestTLV.SAE_PWE: "sae_pwe",
@@ -101,7 +100,16 @@ tlv_ap_config_mapper = {
     QuickTrackRequestTLV.HE_6G_ONLY: "he_6g_only",
     QuickTrackRequestTLV.WSC_CONFIG_ONLY: "wsc_config_only",
     QuickTrackRequestTLV.WPS_ENABLE: "wps_enable",
-
+    QuickTrackRequestTLV.GROUP_MGMT_CIPHER: "group_mgmt_cipher",
+    QuickTrackRequestTLV.OPENSSL_CIPHERS: "openssl_ciphers",
+    QuickTrackRequestTLV.BEACON_PROT: "beacon_prot",
+    QuickTrackRequestTLV.IEEE80211_BE: "ieee80211be",
+    QuickTrackRequestTLV.MLD_AP: "mld_ap",
+    QuickTrackRequestTLV.EHT_OPER_CHWIDTH: "eht_oper_chwidth",
+    QuickTrackRequestTLV.EHT_OPER_CENTR_FREQ: "eht_oper_centr_freq_seg0_idx",
+    QuickTrackRequestTLV.WPA_GROUP_REKEY: "wpa_group_rekey",
+    QuickTrackRequestTLV.WPA_STRICT_REKEY: "wpa_strict_rekey",
+    QuickTrackRequestTLV.OCV: "ocv",
 }
 class AP_CONFIGURE(ApiInterface):
     def execute(self):
@@ -140,8 +148,8 @@ class AP_SET_PARAM(ApiInterface):
             self.std_err = "The set parameter is not supported"
             return
 
-        result = ApCommandHelper.set_ap_param(param_str, value)
-        if "OK" not in result:
+        self.std_out, self.std_err = ApCommandHelper.set_ap_param(param_str, value)
+        if "OK" not in self.std_out:
             self.std_err = "Unable to set {} {}".format(param_str, value)
 
     def get_return_status(self):
@@ -181,6 +189,22 @@ class AP_SEND_DISCONNECT(ApiInterface):
             )
 
 
+class AP_REKEY_GTK(ApiInterface):
+    def execute(self):
+        """Request the AP to rekey the GTK (group key)."""
+        self.std_out, self.std_err = ApCommandHelper.rekey_gtk()
+
+    def get_return_status(self):
+        if self.std_err is None:
+            # hostapd returns "OK" on success for REKEY_GTK
+            if self.std_out and "OK" in self.std_out:
+                return ApiReturnStatus(0, "Successfully rekeyed GTK")
+            else:
+                return ApiReturnStatus(0, "Rekey GTK requested: {}".format(self.std_out))
+        else:
+            return ApiReturnStatus(1, "APUT reports problem rekeying GTK: {}".format(self.std_err))
+
+
 class AP_SEND_BTM_REQ(ApiInterface):
     def execute(self):
         """Method to trigger BTM Request frame from the Access Point."""
@@ -218,8 +242,8 @@ class AP_SEND_BTM_REQ(ApiInterface):
                 self.std_err = "The parameter {} is not supported in APUT".format(key)
                 return
 
-        result = ApCommandHelper.send_ap_btm_req(bssid, disassoc_immi, cand_list, disassoc_timer, retry_delay, bss_term_bit, bss_term_tsf, bss_term_duration)
-        if "OK" not in result:
+        self.std_out, self.std_err = ApCommandHelper.send_ap_btm_req(bssid, disassoc_immi, cand_list, disassoc_timer, retry_delay, bss_term_bit, bss_term_tsf, bss_term_duration)
+        if "OK" not in self.std_out:
             self.std_err = "Unable to execute Send BTM Req Command"
 
     def get_return_status(self):

@@ -132,6 +132,8 @@ class QuickTrackApiParser(ApiParser):
             ret_status = self.quicktrack_api_implementation.ap_trigger_chanswitch(tlvs_dict)
         elif command == QuickTrackMessageType.AP_SEND_DISCONNECT:
             ret_status = self.quicktrack_api_implementation.ap_send_disconnect(tlvs_dict)
+        elif command == QuickTrackMessageType.AP_REKEY_GTK:
+            ret_status = self.quicktrack_api_implementation.ap_rekey_gtk(tlvs_dict)
         elif command == QuickTrackMessageType.AP_SET_PARAM:
             ret_status = self.quicktrack_api_implementation.ap_set_param(tlvs_dict)
         elif command == QuickTrackMessageType.AP_SEND_BTM_REQ:

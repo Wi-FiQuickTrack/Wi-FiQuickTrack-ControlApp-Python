@@ -152,7 +152,6 @@ class QuickTrackRequestTLV(int, Enum):
     WPA_PAIRWISE = 0x000f
     IEEE80211_H = 0x0011
     IEEE80211_W = 0x0012
-    VHT_OPER_CHWIDTH = 0x0013
     IEEE8021_X = 0x0015
     EAP_SERVER = 0x0016
     AUTH_SERVER_ADDR = 0x0017
@@ -164,7 +163,6 @@ class QuickTrackRequestTLV(int, Enum):
     BSS_IDENTIFIER = 0x001d
 
     HW_MODE = 0x001e
-    VHT_OPER_CENTR_FREQ = 0x001f
     RESET = 0x0020
     APP_TYPE = 0x0021
     ADDRESS = 0x0028
@@ -195,11 +193,11 @@ class QuickTrackRequestTLV(int, Enum):
     ROLE = 0x005c
     BAND = 0x005d
     BSSID = 0x005e
+    CHANNEL_WIDTH = 0x006b
     PAC_FILE = 0x006d
     STA_SAE_GROUPS = 0x006e
     SAE_GROUPS = 0x0071
     IEEE80211_AX = 0x0072
-    HE_OPER_CHWIDTH = 0x0073
     MBO = 0x0075
     MBO_CELL_DATA_CONN_PREF = 0x0076
     BSS_TRANSITION = 0x0077
@@ -239,7 +237,59 @@ class QuickTrackRequestTLV(int, Enum):
     IGNORE_BROADCAST_SSID = 0x00d1
     PERSISTENT = 0x00d2
     WSC_CONFIG_ONLY = 0x00d3
+    ICON_FILE = 0x00D4
 
+    ## @brief Disable P2P functions in wpa_supplicant
+    #  @note TLV Length: 0x01, Value: 0 or 1:
+    # TP only
+    P2P_DISABLED = 0x00D5
+
+    ## @brief Enable P2P Device Management in hostapd
+    #  @note TLV Length: 0x01, Value: 0 or 1:
+    # TP only
+    MANAGE_P2P = 0x00D6
+
+    ## @brief Indicate TP needs to create new IF as AP or STA already uses wlan IF
+    #  @note TLV Length: 0x01, Value: 0 or 1:
+    # TP only
+    AP_STA_COEXIST = 0x00D7
+
+    ## @brief Indicate TP manages this interface independently from other WPS interfaces
+    #  @note TLV Length: 0x01, Value: 0 or 1:
+    # TP only
+    WPS_INDEPENDENT = 0x00D8
+
+    ## @brief Indicate local power constraint in Power Constraint element
+    #  @note TLV Length: Variable, Value: 0 - 255
+    # TP only
+    LOCAL_PWR_CONST = 0x00D9
+
+    ## @brief Enable Spectrum management in Capability Information
+    #  @note TLV Length: 0x01, Value: 0 or 1
+    # TP only
+    SPECTRUM_MGMT_REQ = 0x00DA
+    CAPTURE_FILE = 0x00DB
+    CAPTURE_FILTER = 0x00DC
+    CAPTURE_INFILE = 0x00DD
+    CAPTURE_OUTFILE = 0x00DE
+    TP_IP_ADDRESS = 0x00DF
+    WPS_ER_SUPPORT = 0x00E0
+
+    GROUP_MGMT_CIPHER = 0x00E7
+    GROUP_MGMT = 0x00E8
+    OPENSSL_CIPHERS = 0x00E9
+    BEACON_PROT = 0x00EA
+    IEEE80211_BE = 0x00EB
+    MLD_AP = 0x00EC
+    EHT_OPER_CHWIDTH = 0x00ED
+    EHT_OPER_CENTR_FREQ = 0x00EE
+    WPA_GROUP_REKEY = 0x00F2
+    WPA_STRICT_REKEY = 0x00F3
+    OCV = 0x00F4
+    MLD_FORCE_SINGLE_LINK = 0x00F5
+    MLD_CONNECT_BAND_PREF = 0x00F6
+
+    # 0xB??? are used by AFC
     ## @brief Defines the version number of the Available Specutrum Inquiry Request
     #  @note TLV Length: Variable, Value: Float - ex: 1.3
     VERSION_NUMBER = 0xB000
@@ -389,6 +439,15 @@ class QuickTrackResponseTLV(int, Enum):
     WSC_WPA_KEY_MGMT = 0xa00d
     WSC_WPA_PASSPHRASE = 0xa00e
 
+    ## @brief the checksum value of icon received by test platform
+    #  @note TLV Length: Variable, Value: alphanumeric value
+    ICON_CHECKSUM = 0xa00f
+
+    ## @brief The version of test platform control application
+    #  @note TLV Length: Variable, Value: alphanumeric value
+    TEST_SNIFFER_APP_VERSION = 0xa010
+
+    # 0xBC?? are used by AFC
     ## @brief Current operating frequency
     #  @note TLV Length: Variable, Value: Numeric value
     OPER_FREQ = 0xBC00

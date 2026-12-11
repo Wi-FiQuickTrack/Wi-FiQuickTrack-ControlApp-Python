@@ -30,12 +30,14 @@ store_wpas_config_for_debug = False
 sta_debug_log_level = DebugLogLevel.DISABLE
 wpa_supplicant_log_folder_path = "/var/log/supplicant.log"
 wpa_supplicant_config_file = "/etc/wpa_supplicant/wpa_supplicant.conf"
+wpa_supp_exec_file = "/usr/local/bin/WFA-Hostapd-Supplicant/wpa_supplicant"
+wpa_cli_exec_file = "/usr/local/bin/WFA-Hostapd-Supplicant/wpa_cli"
 # Default DUT GO intent value
 P2P_GO_INTENT = 7
 
 wpa_config_header = (
     "sta_sae_groups", "mbo_cell_capa", "sae_pwe",
-    "update_config",
+    "update_config", "mld_force_single_link", "mld_connect_band_pref",
 )
 
 def get_server_cert_hash(pem_file):
@@ -72,6 +74,13 @@ class StaCommandHelper:
                 field_value = config_enums.get(each_config_enum)
                 if each_config_enum == "sta_sae_groups":
                     wpa_supplicant_config += "sae_groups" + "=" + field_value + "\n"
+                elif each_config_enum == "mld_connect_band_pref":
+                    if field_value == "2.4GHz":
+                        wpa_supplicant_config += each_config_enum + "=1\n"
+                    elif field_value == "5GHz":
+                        wpa_supplicant_config += each_config_enum + "=2\n"
+                    elif field_value == "6GHz":
+                        wpa_supplicant_config += each_config_enum + "=3\n"                        
                 else:
                     wpa_supplicant_config += each_config_enum + "=" + field_value + "\n"
 
@@ -99,11 +108,18 @@ class StaCommandHelper:
             "domain_suffix_match": True,
             "pac_file": True,
             "sta_owe_group": False,
+            "group_mgmt": False,
+            "openssl_ciphers": True,
+            "beacon_prot": False,
+            "ocv": False,
         }
         ieee80211w_configured = False
         transition_mode_enabled = False
         owe_configured = False
         sae_configured = False
+        suiteb_configured = False
+        eap_sha256_only = False
+        akm24_configured = False        
         for each_config_enum in config_enums:
             if each_config_enum and each_config_enum not in wpa_config_header:
                 quoted_string = wpa_supplicant_config_mapper.get(each_config_enum)
@@ -116,6 +132,12 @@ class StaCommandHelper:
                         owe_configured = True
                     if "SAE" in field_value:
                         sae_configured = True
+                    if "WPA-EAP-SUITE-B-192" in field_value:
+                        suiteb_configured = True
+                    if "SAE-EXT-KEY" in field_value:
+                        akm24_configured = True
+                    if field_value == "WPA-EAP-SHA256":
+                        eap_sha256_only = True
                 elif each_config_enum == "sta_ieee80211w":
                     ieee80211w_configured = True
 
@@ -149,6 +171,17 @@ class StaCommandHelper:
                 wpa_supplicant_config += "ieee80211w=2\n"
             elif sae_configured:
                 wpa_supplicant_config += "ieee80211w=2\n"
+            elif suiteb_configured:
+                wpa_supplicant_config += "ieee80211w=2\n"
+            elif eap_sha256_only:
+                wpa_supplicant_config += "ieee80211w=2\n"
+
+        if akm24_configured:
+            wpa_supplicant_config += "beacon_prot=1\n"
+
+        if owe_configured:
+            wpa_supplicant_config += "beacon_prot=1\n"
+            wpa_supplicant_config += "pairwise=CCMP GCMP-256\n"
 
         if merge_config_file:
             appended_supplicant_conf_str = ""
@@ -259,7 +292,7 @@ class StaCommandHelper:
         CommandHelper.run_shell_command("sudo killall wpa_supplicant")
         CommandHelper.pause_execution(3)
 
-        supplicant_start_command = "sudo /usr/local/bin/WFA-Hostapd-Supplicant/wpa_supplicant -B -t -c {} -i {}".format(wpa_supplicant_config_file, interface_name)
+        supplicant_start_command = "sudo {} -B -t -c {} -i {}".format(wpa_supp_exec_file, wpa_supplicant_config_file, interface_name)
         if log_level:
             supplicant_start_command += " {} -f {}".format(log_level, wpa_supplicant_log_folder_path)
         CommandHelper.run_shell_command(supplicant_start_command)
@@ -339,15 +372,15 @@ class StaCommandHelper:
         if log_level:
             CommandHelper.run_shell_command(
                 (
-                    "sudo /usr/local/bin/WFA-Hostapd-Supplicant/wpa_supplicant -B -t -c {} -i {} {} >> {}"
-                ).format(wpa_supplicant_config_file, interface_name, log_level, wpa_supplicant_log_folder_path)
+                    "sudo {} -B -t -c {} -i {} {} >> {}"
+                ).format(wpa_supp_exec_file, wpa_supplicant_config_file, interface_name, log_level, wpa_supplicant_log_folder_path)
             )
         else:
-            CommandHelper.run_shell_command("sudo /usr/local/bin/WFA-Hostapd-Supplicant/wpa_supplicant -B -t -c {} -i {} >> {}".format(wpa_supplicant_config_file, interface_name, wpa_supplicant_log_folder_path))
+            CommandHelper.run_shell_command("sudo {} -B -t -c {} -i {} >> {}".format(wpa_supp_exec_file, wpa_supplicant_config_file, interface_name, wpa_supplicant_log_folder_path))
         CommandHelper.pause_execution(1)
 
         std_out, std_err = CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} scan").format(interface_name)
+            ("sudo {} -i {} scan").format(wpa_cli_exec_file, interface_name)
         )
 
         return std_out, std_err
@@ -355,7 +388,7 @@ class StaCommandHelper:
     @staticmethod
     def get_sta_if_status(if_name):
         wpa_cli_status, _ = CommandHelper.run_shell_command(
-            "sudo wpa_cli -i {} status".format(if_name)
+            "sudo {} -i {} status".format(wpa_cli_exec_file, if_name)
         )
         interface_freq = command_interpreter_obj.apply_cmd_regex(
             Command.GET_FREQ, wpa_cli_status
@@ -389,7 +422,7 @@ class StaCommandHelper:
         except Exception as ex:
             return None, "Unable to configure wpa supplicant " + str(ex)
 
-        supplicant_start_command = "sudo /usr/local/bin/WFA-Hostapd-Supplicant/wpa_supplicant -B -t -c {} -i {}".format(wpa_supplicant_config_file, interface_name)
+        supplicant_start_command = "sudo {} -B -t -c {} -i {}".format(wpa_supp_exec_file, wpa_supplicant_config_file, interface_name)
         if log_level:
             supplicant_start_command += " {} -f {}".format(log_level, wpa_supplicant_log_folder_path)
         CommandHelper.run_shell_command(supplicant_start_command)
@@ -443,7 +476,7 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} disconnect").format(if_name)
+            ("sudo {} -i {} disconnect").format(wpa_cli_exec_file, if_name)
         )
 
     @staticmethod
@@ -451,7 +484,7 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} reconnect").format(if_name)
+            ("sudo {} -i {} reconnect").format(wpa_cli_exec_file, if_name)
         ) 
 
     @staticmethod
@@ -468,7 +501,7 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} p2p_find").format(if_name)
+            ("sudo {} -i {} p2p_find").format(wpa_cli_exec_file, if_name)
         )
 
     @staticmethod
@@ -476,7 +509,7 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} p2p_listen").format(if_name)
+            ("sudo {} -i {} p2p_listen").format(wpa_cli_exec_file, if_name)
         )
 
     @staticmethod
@@ -484,7 +517,7 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} p2p_group_add freq={}").format(if_name, freq)
+            ("sudo {} -i {} p2p_group_add freq={}").format(wpa_cli_exec_file, if_name, freq)
         )
 
     @staticmethod
@@ -492,11 +525,11 @@ class StaCommandHelper:
         group_interface = CommandHelper.get_p2p_group_interface()
         if pin_code:
             return CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} wps_pin any {}").format(group_interface, pin_code)
+                ("sudo {} -i {} wps_pin any {}").format(wpa_cli_exec_file, group_interface, pin_code)
             )
         else:    
             return CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} wps_pbc").format(group_interface)
+                ("sudo {} -i {} wps_pbc").format(wpa_cli_exec_file, group_interface)
             )
 
     @staticmethod
@@ -524,7 +557,7 @@ class StaCommandHelper:
             param_str += " persistent"
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} p2p_connect {}{}").format(if_name, addr, param_str)
+            ("sudo {} -i {} p2p_connect {}{}").format(wpa_cli_exec_file, if_name, addr, param_str)
         )
 
     @staticmethod
@@ -537,12 +570,12 @@ class StaCommandHelper:
                 param_str += " freq={}".format(freq)
 
             return CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} p2p_invite {} peer={}").format(p2p_dev_if, param_str, mac)
+                ("sudo {} -i {} p2p_invite {} peer={}").format(wpa_cli_exec_file, p2p_dev_if, param_str, mac)
             )
         else:
             group_if = CommandHelper.get_p2p_group_interface()
             return CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} p2p_invite group={} peer={}").format(p2p_dev_if, group_if, mac)
+                ("sudo {} -i {} p2p_invite group={} peer={}").format(wpa_cli_exec_file, p2p_dev_if, group_if, mac)
             )
 
     @staticmethod
@@ -550,13 +583,13 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
         group_interface = CommandHelper.get_p2p_group_interface()
         std_out, std_err = CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} p2p_group_remove {}").format(if_name, group_interface)
+            ("sudo {} -i {} p2p_group_remove {}").format(wpa_cli_exec_file, if_name, group_interface)
         )
         if persist:
             # Clear the persistent group with id 0
             p2p_dev_if = CommandHelper.get_p2p_dev_interface()
             std_out, std_err = CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} remove_network 0").format(p2p_dev_if)
+                ("sudo {} -i {} remove_network 0").format(wpa_cli_exec_file, p2p_dev_if)
             )
         return std_out, std_err
 
@@ -566,13 +599,13 @@ class StaCommandHelper:
         if addr:
             # Send Service Discovery Req
             return CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} p2p_serv_disc_req {} 02000001").format(p2p_dev_if, addr)
+                ("sudo {} -i {} p2p_serv_disc_req {} 02000001").format(wpa_cli_exec_file, p2p_dev_if, addr)
             )
         else:
             # Enable/Add P2P Service
             # Add upnp in sample code
             return CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} p2p_service_add upnp 10 uuid:5566d33e-9774-09ab-4822-333456785632::urn:schemas-upnp-org:service:ContentDirectory:2").format(p2p_dev_if)
+                ("sudo {} -i {} p2p_service_add upnp 10 uuid:5566d33e-9774-09ab-4822-333456785632::urn:schemas-upnp-org:service:ContentDirectory:2").format(wpa_cli_exec_file, p2p_dev_if)
             )
 
     @staticmethod
@@ -581,7 +614,7 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} p2p_ext_listen 1000 4000").format(if_name)
+            ("sudo {} -i {} p2p_ext_listen 1000 4000").format(wpa_cli_exec_file, if_name)
         )
 
     @staticmethod
@@ -589,7 +622,7 @@ class StaCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo wpa_cli -i {} wps_pin get").format(if_name)
+            ("sudo {} -i {} wps_pin get").format(wpa_cli_exec_file, if_name)
         )
     
     @staticmethod
@@ -625,18 +658,18 @@ class StaCommandHelper:
         if pin_code is not None:
             if len(pin_code) == 4 or len(pin_code) == 8:
                 return CommandHelper.run_shell_command(
-                    ("sudo wpa_cli -i {} wps_pin any {}").format(if_name, pin_code)
+                    ("sudo {} -i {} wps_pin any {}").format(wpa_cli_exec_file, if_name, pin_code)
                 )
             elif len(pin_code) == 1 and pin_code == '0':
                 return CommandHelper.run_shell_command(
-                    ("sudo wpa_cli -i {} wps_pin any").format(if_name)
+                    ("sudo {} -i {} wps_pin any").format(wpa_cli_exec_file, if_name)
                 )
             else:
                 DutLogger.log(LogCategory.ERROR, "Unrecognized PIN :" + pin_code)
                 return "Failed", "Unrecognized PIN"
         else:    
             return CommandHelper.run_shell_command(
-                ("sudo wpa_cli -i {} wps_pbc").format(if_name)
+                ("sudo {} -i {} wps_pbc").format(wpa_cli_exec_file, if_name)
             )
 
     @staticmethod
@@ -680,7 +713,7 @@ class StaCommandHelper:
             with open(wpa_supplicant_config_file, "w") as file:
                 file.write(wpa_supplicant_config)
 
-        supplicant_start_command = "sudo /usr/local/bin/WFA-Hostapd-Supplicant/wpa_supplicant -B -t -c {} -i {}".format(wpa_supplicant_config_file, interface_name)
+        supplicant_start_command = "sudo {} -B -t -c {} -i {}".format(wpa_supp_exec_file, wpa_supplicant_config_file, interface_name)
         log_level = StaCommandHelper.__get_sta_debug_log_level()
         if log_level:
             supplicant_start_command += " {} -f {}".format(log_level, wpa_supplicant_log_folder_path)

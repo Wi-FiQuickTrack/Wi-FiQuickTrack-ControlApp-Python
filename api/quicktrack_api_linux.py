@@ -250,6 +250,12 @@ class QuickTrackApiLinux(QuickTrackApiImplementationInterface):
         )
         return return_status
 
+    def ap_rekey_gtk(self, tlvs_dict):
+        return_status = ControlAppHelper.execute_control_app_api(
+            AP_REKEY_GTK(tlvs_dict)
+        )
+        return return_status
+
     def get_wsc_cred(self, tlvs_dict):
         return_status = ControlAppHelper.execute_control_app_api(
             GET_WSC_CRED(tlvs_dict)

@@ -31,6 +31,8 @@ store_hostapd_config_for_debug = False
 ap_debug_log_level = DebugLogLevel.DISABLE
 hostapd_log_folder_path = "/var/log/hostapd.log"
 hostapd_config_path = "/etc/hostapd/hostapd.conf"
+hostapd_exec_file = "/usr/local/bin/WFA-Hostapd-Supplicant/hostapd"
+hostapd_cli_exec_file = "/usr/local/bin/WFA-Hostapd-Supplicant/hostapd_cli"
 hostapd_config_files = []
 
 
@@ -155,19 +157,38 @@ class ApCommandHelper:
         band = None
         channel = None
         chwidth = 1
+        is_chwidth_20 = False
         enable_ax = enable_ac = False
-        chwidthset = vht_chwidthset = False
         enable_muedca = False
         has_sae_groups = False
         enable_wps = False
         use_mbss = False
+        eap_sha256_only = False
         for tlv_value in tlv_values:
-            if tlv_value == "wpa_key_mgmt" and "SAE" in tlv_values[tlv_value] and "WPA-PSK" in tlv_values[tlv_value]:
-                has_transition = True
-            if tlv_value == "wpa_key_mgmt" and "OWE" in tlv_values[tlv_value]:
-                has_owe = True
-            if tlv_value == "wpa_key_mgmt" and "SAE" in tlv_values[tlv_value]:
-                has_sae = True
+            if tlv_value == "channel_width":
+                if tlv_values[tlv_value] == "80":
+                    chwidth = 1
+                elif tlv_values[tlv_value] == "20":
+                    chwidth = 0
+                    is_chwidth_20 = True
+                elif tlv_values[tlv_value] == "40":
+                    chwidth = 0
+                elif tlv_values[tlv_value] == "160":
+                    chwidth = 2
+                elif tlv_values[tlv_value] == "320":
+                    chwidth = 320
+                continue
+
+            if tlv_value == "wpa_key_mgmt":
+                if "SAE" in tlv_values[tlv_value] and "WPA-PSK" in tlv_values[tlv_value]:
+                    has_transition = True
+                if "OWE" in tlv_values[tlv_value]:
+                    has_owe = True
+                if "SAE" in tlv_values[tlv_value]:
+                    has_sae = True
+                if tlv_values[tlv_value] == "WPA-EAP-SHA256":
+                    eap_sha256_only = True
+
             if tlv_value == "wpa" and "2" in tlv_values[tlv_value]:
                 has_wpa = True
             if tlv_value == "ieee80211w":
@@ -176,12 +197,6 @@ class ApCommandHelper:
                 band = tlv_values[tlv_value]
             if tlv_value == "channel":
                 channel = int(tlv_values[tlv_value])
-            if tlv_value == "he_oper_chwidth":
-                chwidth = int(tlv_values[tlv_value])
-                chwidthset = True
-            if tlv_value == "vht_oper_chwidth":
-                chwidth = int(tlv_values[tlv_value])
-                vht_chwidthset = True
             if tlv_value == "ieee80211ac" and "1" in tlv_values[tlv_value]:
                 enable_ac = True
             if tlv_value == "ieee80211ax" and "1" in tlv_values[tlv_value]:
@@ -244,6 +259,8 @@ class ApCommandHelper:
                 hostapd_config += "\nieee80211w=2"
             elif has_owe:
                 hostapd_config += "\nieee80211w=2"
+            elif eap_sha256_only:
+                hostapd_config += "\nieee80211w=2"
             elif has_wpa:
                 hostapd_config += "\nieee80211w=1"
         if has_sae:
@@ -257,24 +274,29 @@ class ApCommandHelper:
                 hostapd_config += "\nsae_groups=15 16 17 18 19 20 21"
 
         # Todo: Add 6G conf
-        #Channel width configuration
-        #Default: 20MHz in 2.4G(No configuration required) 80MHz in 5G
+        # Channel width configuration
+        # Default: 20MHz in 2.4G(No configuration required) 80MHz in 5G
+        if enable_ac == 0 and enable_ax == 0:
+            chwidth = 0
+
         if band == "a":
-            if __class__.is_ht40plus_chan(channel):
-                hostapd_config += "\nht_capab=[HT40+]"
-            elif __class__.is_ht40minus_chan(channel):
-                hostapd_config += "\nht_capab=[HT40-]"
-            else:
-                chwidth = 0    
+            if not __class__.is_ht40plus_chan(channel) and not __class__.is_ht40minus_chan(channel):
+                # Ch 165       
+                chwidth = 0;                
+
+            if not is_chwidth_20:
+                if __class__.is_ht40plus_chan(channel):
+                    hostapd_config += "\nht_capab=[HT40+]"
+                elif __class__.is_ht40minus_chan(channel):
+                    hostapd_config += "\nht_capab=[HT40-]"
+
             if chwidth > 0:
                 center_freq = ApCommandHelper.get_center_freq_idx(channel, chwidth)
                 if enable_ac:
-                    if vht_chwidthset == False:
-                        hostapd_config += "\nvht_oper_chwidth="+str(chwidth)
+                    hostapd_config += "\nvht_oper_chwidth="+str(chwidth)
                     hostapd_config += "\nvht_oper_centr_freq_seg0_idx="+str(center_freq)
                 if enable_ax:
-                    if chwidthset == False:
-                        hostapd_config += "\nhe_oper_chwidth="+str(chwidth)
+                    hostapd_config += "\nhe_oper_chwidth="+str(chwidth)
                     hostapd_config += "\nhe_oper_centr_freq_seg0_idx="+str(center_freq)
 
         if enable_muedca:
@@ -351,7 +373,7 @@ class ApCommandHelper:
         if std_err is None:
             #Create new interfaces
 
-            hostapd_start_command = "/usr/local/bin/WFA-Hostapd-Supplicant/hostapd -B -t -g /run/hostapd-global"
+            hostapd_start_command = "{} -B -t -g /run/hostapd-global".format(hostapd_exec_file)
             for each_hostapd_file in hostapd_config_files:
                 hostapd_start_command += " /etc/hostapd/{}".format(each_hostapd_file)
 
@@ -457,7 +479,7 @@ class ApCommandHelper:
     @staticmethod
     def get_ap_if_status(if_name):
         hostapd_cli_status, _ = CommandHelper.run_shell_command(
-            "sudo hostapd_cli -i {} status".format(if_name)
+            "sudo {} -i {} status".format(hostapd_cli_exec_file, if_name)
         )
         interface_freq = command_interpreter_obj.apply_cmd_regex(
             Command.GET_FREQ, hostapd_cli_status
@@ -533,7 +555,15 @@ class ApCommandHelper:
         if_name = CommandHelper.get_interface_name()
         reason = "reason=1"
         return CommandHelper.run_shell_command(
-            ("sudo hostapd_cli -i {} disassociate {} {}").format(if_name, address, reason)
+            ("sudo {} -i {} disassociate {} {}").format(hostapd_cli_exec_file, if_name, address, reason)
+        )
+    
+    @staticmethod
+    def rekey_gtk():
+        """Trigger GTK rekey on the AP via hostapd_cli REKEY_GTK."""
+        if_name = CommandHelper.get_interface_name()
+        return CommandHelper.run_shell_command(
+            ("sudo {} -i {} REKEY_GTK").format(hostapd_cli_exec_file, if_name)
         )
     
     @staticmethod
@@ -545,7 +575,7 @@ class ApCommandHelper:
         else:
             offset = -1
         return CommandHelper.run_shell_command(
-            ("sudo hostapd_cli -i {} chan_switch 10 {} center_freq1={} sec_channel_offset={} bandwidth=80 vht").format(if_name, freq, center_freq, offset)
+            ("sudo {} -i {} chan_switch 10 {} center_freq1={} sec_channel_offset={} bandwidth=80 vht he").format(hostapd_cli_exec_file, if_name, freq, center_freq, offset)
         )
 
     @staticmethod
@@ -567,18 +597,15 @@ class ApCommandHelper:
         DutLogger.log(LogCategory.DEBUG, "ap_btm_req param: {}".format(param_str))
         interface_name = CommandHelper.get_interface_name()
 
-        return command_interpreter_obj.execute(
-            Command.SEND_AP_BTM_REQ.value,
-            [interface_name, bssid, param_str],
+        return CommandHelper.run_shell_command(
+            ("sudo {} -i {} BSS_TM_REQ {}{}").format(hostapd_cli_exec_file, interface_name, bssid, param_str)
         )
 
     @staticmethod
     def set_ap_param(param_str, value):
         if_name = CommandHelper.get_interface_name()
-
-        return  command_interpreter_obj.execute(
-            Command.SET_AP_PARAM.value,
-            [if_name, param_str, value],
+        return CommandHelper.run_shell_command(
+            ("sudo {} -i {} set {} {}").format(hostapd_cli_exec_file, if_name, param_str, value)
         )
 
     @staticmethod
@@ -617,7 +644,7 @@ class ApCommandHelper:
                 std_out = "1"
             if std_out and int(std_out):
                 return CommandHelper.run_shell_command(
-                    ("sudo hostapd_cli -i {} wps_pin any {}").format(if_name, pin_code)
+                    ("sudo {} -i {} wps_pin any {}").format(hostapd_cli_exec_file, if_name, pin_code)
                 )
             else:
                 error = "AP detects invalid PIN code"
@@ -625,7 +652,7 @@ class ApCommandHelper:
                 return "Failed", error
         else:    
             return CommandHelper.run_shell_command(
-                ("sudo hostapd_cli -i {} wps_pbc").format(if_name)
+                ("sudo {} -i {} wps_pbc").format(hostapd_cli_exec_file, if_name)
             )
 
     @staticmethod
@@ -645,7 +672,7 @@ class ApCommandHelper:
         if_name = CommandHelper.get_interface_name()
 
         return CommandHelper.run_shell_command(
-            ("sudo hostapd_cli -i {} wps_ap_pin get").format(if_name)
+            ("sudo {} -i {} wps_ap_pin get").format(hostapd_cli_exec_file, if_name)
         )
 
     @staticmethod
